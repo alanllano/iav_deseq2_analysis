@@ -5,6 +5,8 @@ This program analyzes DESeq2 results to identify genes significantly
 upregulated or downregulated during Influenza A Virus (IAV) infection.
 """
 
+import sys
+
 
 def is_significant(log2_fold_change, padj, lfc_threshold, padj_threshold):
     """
@@ -170,6 +172,122 @@ def filter_genes(results, lfc_threshold, padj_threshold):
             filtered_genes.append((gene_id, log2_fold_change, padj, status))
 
     return filtered_genes
+
+
+def write_results(output_file, filtered_genes):
+    """
+    Write filtered genes to a TSV output file.
+
+    Creates a TSV file with header and one gene per line.
+    Format: gene	log2FoldChange	padj	status
+
+    Args:
+        output_file (str): Path to the output TSV file
+        filtered_genes (list): List of tuples (gene_id, log2_fold_change, padj, status)
+
+    Returns:
+        bool: True if successful, False otherwise
+    """
+    try:
+        with open(output_file, "w") as f:
+            # Write header
+            f.write("gene\tlog2FoldChange\tpadj\tstatus\n")
+
+            # Write each gene
+            for gene_id, log2_fold_change, padj, status in filtered_genes:
+                f.write(f"{gene_id}\t{log2_fold_change}\t{padj}\t{status}\n")
+
+        return True
+
+    except IOError as e:
+        print(f"Error: No se puede escribir el archivo '{output_file}': {e}")
+        return False
+
+
+def print_summary(filtered_genes):
+    """
+    Print a summary of filtered genes.
+
+    Prints total count, upregulated count, and downregulated count.
+
+    Args:
+        filtered_genes (list): List of tuples (gene_id, log2_fold_change, padj, status)
+    """
+    total = len(filtered_genes)
+    upregulated = sum(1 for g in filtered_genes if g[3] == "upregulated")
+    downregulated = sum(1 for g in filtered_genes if g[3] == "downregulated")
+
+    print("\nResultados del análisis:")
+    print("=" * 60)
+    print(f"Genes significativos: {total}")
+    print(f"Genes sobreexpresados: {upregulated}")
+    print(f"Genes subexpresados: {downregulated}")
+    print("=" * 60)
+
+
+def main():
+    """
+    Main program flow.
+
+    Coordinates the entire analysis pipeline:
+    1. Read command-line arguments
+    2. Load genes from TSV file
+    3. Filter significant genes
+    4. Write results to output file
+    5. Print summary
+    """
+    # Validate arguments
+    if len(sys.argv) != 3:
+        print("Uso: python analyze_iav.py <input_file> <output_file>")
+        print("\nEjemplo:")
+        print(
+            "  python analyze_iav.py data/iav_deseq2_results.tsv results/iav_significant_genes.tsv"
+        )
+        sys.exit(1)
+
+    input_file = sys.argv[1]
+    output_file = sys.argv[2]
+
+    # Define thresholds
+    lfc_threshold = 1.0
+    padj_threshold = 0.05
+
+    print("=" * 60)
+    print("IAV DESeq2 Analysis")
+    print("=" * 60)
+    print(f"\nArchivo de entrada: {input_file}")
+    print(f"Archivo de salida: {output_file}")
+    print(f"Umbrales: log2FC >= {lfc_threshold}, padj < {padj_threshold}")
+
+    # Load genes
+    print(f"\nLeyendo archivo...")
+    genes = load_deseq2_results(input_file)
+
+    if not genes:
+        print("Error: No se encontraron genes válidos en el archivo.")
+        sys.exit(1)
+
+    print(f"✓ Se cargaron {len(genes)} genes válidos")
+
+    # Filter genes
+    print(f"\nFiltrando genes significativos...")
+    filtered_genes = filter_genes(genes, lfc_threshold, padj_threshold)
+
+    if not filtered_genes:
+        print("No se encontraron genes significativos con los criterios especificados.")
+        sys.exit(1)
+
+    print(f"✓ Se encontraron {len(filtered_genes)} genes significativos")
+
+    # Write results
+    print(f"\nEscribiendo resultados...")
+    if write_results(output_file, filtered_genes):
+        print(f"✓ Resultados guardados en: {output_file}")
+    else:
+        sys.exit(1)
+
+    # Print summary
+    print_summary(filtered_genes)
 
 
 def test_basic_functions():
@@ -341,7 +459,81 @@ def test_filter_genes():
     print("=" * 60)
 
 
+def test_write_results():
+    """
+    Test write_results() function.
+    """
+    print("\n" + "=" * 60)
+    print("Testing write_results()")
+    print("=" * 60)
+
+    # Create sample filtered genes
+    sample_genes = [
+        ("MX1", 4.2, 0.0001, "upregulated"),
+        ("FASN", -1.8564, 0.004207, "downregulated"),
+        ("OAS1", 7.7669, 0.003017, "upregulated"),
+    ]
+
+    test_file = "results/test_output.tsv"
+    print(f"\nWriting test output to: {test_file}")
+
+    success = write_results(test_file, sample_genes)
+    assert success, "write_results should return True"
+
+    # Verify file was created and has correct content
+    import os
+
+    assert os.path.exists(test_file), f"Output file {test_file} should exist"
+    print(f"✓ Output file created successfully")
+
+    # Read and verify content
+    with open(test_file, "r") as f:
+        lines = f.readlines()
+
+    assert len(lines) == 4, f"Should have header + 3 genes (4 lines), got {len(lines)}"
+    assert "gene\tlog2FoldChange\tpadj\tstatus" in lines[0], "Header should be correct"
+    print(f"✓ File format is correct (header + {len(lines)-1} genes)")
+
+    print("\n" + "=" * 60)
+    print("✓ All write_results() tests passed!")
+    print("=" * 60)
+
+
+def test_print_summary():
+    """
+    Test print_summary() function.
+    """
+    print("\n" + "=" * 60)
+    print("Testing print_summary()")
+    print("=" * 60)
+
+    # Create sample filtered genes
+    sample_genes = [
+        ("MX1", 4.2, 0.0001, "upregulated"),
+        ("FASN", -1.8564, 0.004207, "downregulated"),
+        ("OAS1", 7.7669, 0.003017, "upregulated"),
+    ]
+
+    print("\nTest summary output:")
+    print_summary(sample_genes)
+
+    print("\n" + "=" * 60)
+    print("✓ All print_summary() tests passed!")
+    print("=" * 60)
+
+
 if __name__ == "__main__":
-    test_basic_functions()
-    test_load_deseq2_results()
-    test_filter_genes()
+    # If no arguments, run tests (development mode)
+    if len(sys.argv) == 1:
+        print("Ejecutando en modo de prueba (desarrollo)...\n")
+        test_basic_functions()
+        test_load_deseq2_results()
+        test_filter_genes()
+        test_write_results()
+        test_print_summary()
+        print("\n" + "=" * 60)
+        print("✓ ALL TESTS PASSED SUCCESSFULLY!")
+        print("=" * 60)
+    else:
+        # Otherwise run the main program
+        main()

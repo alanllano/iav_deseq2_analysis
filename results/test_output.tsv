@@ -1,0 +1,4 @@
+gene	log2FoldChange	padj	status
+MX1	4.2	0.0001	upregulated
+FASN	-1.8564	0.004207	downregulated
+OAS1	7.7669	0.003017	upregulated
