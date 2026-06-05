@@ -132,6 +132,46 @@ def load_deseq2_results(filename):
         return []
 
 
+def filter_genes(results, lfc_threshold, padj_threshold):
+    """
+    Filter genes by significance criteria and classify them.
+
+    Takes a list of all valid genes and returns only those that meet
+    the significance criteria, with classification as upregulated or downregulated.
+
+    Args:
+        results (list): List of tuples (gene_id, log2_fold_change, padj)
+                       from load_deseq2_results()
+        lfc_threshold (float): Minimum absolute log2 fold change (default: 1.0)
+        padj_threshold (float): Maximum adjusted p-value (default: 0.05)
+
+    Returns:
+        list: List of tuples (gene_id, log2_fold_change, padj, status)
+              where status is either "upregulated" or "downregulated"
+              Only includes genes that pass significance criteria
+
+    Examples:
+        >>> genes = [("MX1", 4.2, 0.0001), ("GENE1", 0.3, 0.0001)]
+        >>> filtered = filter_genes(genes, 1.0, 0.05)
+        >>> len(filtered)
+        1
+        >>> filtered[0]
+        ("MX1", 4.2, 0.0001, "upregulated")
+    """
+    filtered_genes = []
+
+    for gene_id, log2_fold_change, padj in results:
+        # Check if gene meets significance criteria
+        if is_significant(log2_fold_change, padj, lfc_threshold, padj_threshold):
+            # Classify the gene
+            status = classify_gene(log2_fold_change)
+
+            # Add to filtered list with 4-element tuple
+            filtered_genes.append((gene_id, log2_fold_change, padj, status))
+
+    return filtered_genes
+
+
 def test_basic_functions():
     """
     Test is_significant() and classify_gene() with known cases.
@@ -233,6 +273,75 @@ def test_load_deseq2_results():
     print("=" * 60)
 
 
+def test_filter_genes():
+    """
+    Test filter_genes() with real loaded data.
+    """
+    print("\n" + "=" * 60)
+    print("Testing filter_genes()")
+    print("=" * 60)
+
+    # Load genes first
+    genes = load_deseq2_results("data/iav_deseq2_results.tsv")
+    print(f"\nLoaded {len(genes)} genes")
+
+    # Apply filter with default thresholds
+    lfc_threshold = 1.0
+    padj_threshold = 0.05
+    filtered = filter_genes(genes, lfc_threshold, padj_threshold)
+
+    print(f"✓ After filtering: {len(filtered)} significant genes")
+
+    # Count upregulated and downregulated
+    upregulated = sum(1 for g in filtered if g[3] == "upregulated")
+    downregulated = sum(1 for g in filtered if g[3] == "downregulated")
+
+    print(f"  - Upregulated: {upregulated}")
+    print(f"  - Downregulated: {downregulated}")
+
+    # Verify structure
+    if filtered:
+        first_filtered = filtered[0]
+        print(f"\nFirst filtered gene example:")
+        print(f"  gene_id: {first_filtered[0]}")
+        print(f"  log2FoldChange: {first_filtered[1]}")
+        print(f"  padj: {first_filtered[2]}")
+        print(f"  status: {first_filtered[3]}")
+
+        assert (
+            len(first_filtered) == 4
+        ), "Each filtered gene should be a tuple of 4 elements"
+        assert first_filtered[3] in [
+            "upregulated",
+            "downregulated",
+        ], "Status should be upregulated or downregulated"
+        print("\n✓ Filtered gene tuple structure is correct")
+
+    # Test filtering logic: verify all genes meet criteria
+    for gene_id, log2_fc, padj, status in filtered:
+        assert (
+            padj < padj_threshold
+        ), f"Gene {gene_id} has padj={padj} >= {padj_threshold}"
+        assert (
+            abs(log2_fc) >= lfc_threshold
+        ), f"Gene {gene_id} has abs(log2FC)={abs(log2_fc)} < {lfc_threshold}"
+        if status == "upregulated":
+            assert (
+                log2_fc > 0
+            ), f"Gene {gene_id} is upregulated but log2FC={log2_fc} <= 0"
+        else:
+            assert (
+                log2_fc < 0
+            ), f"Gene {gene_id} is downregulated but log2FC={log2_fc} >= 0"
+
+    print("✓ All filtered genes meet significance criteria")
+
+    print("\n" + "=" * 60)
+    print("✓ All filter_genes() tests passed!")
+    print("=" * 60)
+
+
 if __name__ == "__main__":
     test_basic_functions()
     test_load_deseq2_results()
+    test_filter_genes()
